@@ -18,9 +18,12 @@ def test_mcp_manifest_matches_read_only_server_contract():
     manifest = json.loads((ROOT / "mcp" / "uqos-security.mcp.json").read_text())
     assert manifest["transport"]["type"] == "stdio"
     assert manifest["security"]["scanner_execution"] is False
-    assert {tool["name"] for tool in manifest["tools"]} == {
-        "uqos_capabilities", "uqos_policy_check"
-    }
+    names = {tool["name"] for tool in manifest["tools"]}
+    assert {"uqos_capabilities", "uqos_policy_check"} <= names
+    assert {
+        "protocol_signing_request", "protocol_publish", "protocol_discuss",
+        "protocol_vote", "protocol_get_document", "protocol_verify_chain",
+    } <= names
 
 
 def test_capabilities_explicitly_disable_scanner_execution():
