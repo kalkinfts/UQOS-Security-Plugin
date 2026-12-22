@@ -57,7 +57,7 @@ def test_pcas_admission_verifies_ed25519_manifest_and_proof(monkeypatch):
     import hashlib
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from uqos_mcp import pcas_verify_admission
+    from uqos_mcp import pcas_manifest_payload, pcas_proof_payload, pcas_verify_admission
 
     def b64(value: bytes) -> str:
         return base64.b64encode(value).decode("ascii")
@@ -87,7 +87,7 @@ def test_pcas_admission_verifies_ed25519_manifest_and_proof(monkeypatch):
         "artifact_sha256": artifact_hash,
         "signer_id": "release",
     }
-    manifest_signature = manifest_private.sign(b"KALKI-PCAS-MANIFEST-V1\\0" + canonical(manifest))
+    manifest_signature = manifest_private.sign(pcas_manifest_payload(manifest))
     proof_payload = {
         "invariant_id": "idempotent_retry",
         "trace_sha256": "a" * 64,
@@ -95,7 +95,7 @@ def test_pcas_admission_verifies_ed25519_manifest_and_proof(monkeypatch):
         "has_counterexample": False,
         "artifact_sha256": artifact_hash,
     }
-    proof_signature = proof_private.sign(b"KALKI-PCAS-PROOF-V1\\0" + canonical(proof_payload))
+    proof_signature = proof_private.sign(pcas_proof_payload(proof_payload, artifact_hash))
     proof = {**{k: v for k, v in proof_payload.items() if k != "artifact_sha256"},
              "signature_b64": b64(proof_signature)}
     policy = {
