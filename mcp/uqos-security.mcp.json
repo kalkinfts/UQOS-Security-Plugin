@@ -2,8 +2,8 @@
   "schema_version": "2026-12-22",
   "name": "uqos-security-policy",
   "display_name": "UQOS Security Policy",
-  "version": "1.0.0",
-  "description": "Read-only MCP tools for inspecting UQOS defensive scanner capabilities and checking authorized target scope.",
+  "version": "1.1.0",
+  "description": "Read-only MCP tools for inspecting UQOS defensive scanner capabilities and checking authorized target scope. Includes Ed25519 proof-carrying artifact admission preflight.",
   "transport": {
     "type": "stdio",
     "command": "python",
@@ -22,7 +22,9 @@
   "environment": {
     "optional": [
       "UQOS_AUTH_TOKEN",
-      "UQOS_AUTHORIZED_TARGETS"
+      "UQOS_AUTHORIZED_TARGETS",
+      "UQOS_PCAS_MANIFEST_KEYS",
+      "UQOS_PCAS_PROOF_KEYS"
     ],
     "secrets_must_not_be_in_manifest": true
   },
@@ -282,6 +284,43 @@
         "properties": {},
         "additionalProperties": false
       }
+    },
+    {
+      "name": "pcas_verify_admission",
+      "description": "Verify a bounded proof-carrying artifact bundle against trusted Ed25519 manifest/proof keys and explicit capability policy. Never executes the artifact.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "manifest_json": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "manifest_signature_b64": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "artifact_b64": {
+            "type": "string",
+            "maxLength": 22369624
+          },
+          "proofs_json": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "policy_json": {
+            "type": "string",
+            "maxLength": 16384
+          }
+        },
+        "required": [
+          "manifest_json",
+          "manifest_signature_b64",
+          "artifact_b64",
+          "proofs_json",
+          "policy_json"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "security": {
@@ -292,6 +331,7 @@
     "private_signing_keys": "remain with external agent/operator clients",
     "trusted_signers": "UQOS_PROTOCOL_TRUSTED_KEYS environment registry",
     "storage": "SQLite append-only triggers plus SHA-256 hash chain; tamper-evident, not distributed consensus",
-    "high_impact_execution": false
+    "high_impact_execution": false,
+    "pcas_admission": "Ed25519-signed manifest and proof certificates; SHA-256 artifact binding; explicit capability allowlists; no execution"
   }
 }
