@@ -88,6 +88,49 @@ def protocol_verify_chain() -> dict[str, Any]:
 
 
 
+
+def _pcas_pack_text(buffer: bytearray, value: str) -> None:
+    import struct
+    encoded = value.encode("utf-8")
+    buffer.extend(struct.pack(">I", len(encoded)))
+    buffer.extend(encoded)
+
+
+def _pcas_pack_strings(buffer: bytearray, values: list[str]) -> None:
+    import struct
+    ordered = sorted(values)
+    buffer.extend(struct.pack(">I", len(ordered)))
+    for value in ordered:
+        _pcas_pack_text(buffer, value)
+
+
+def pcas_manifest_payload(manifest: dict[str, Any]) -> bytes:
+    """Cross-language canonical manifest bytes; matches Android DataOutputStream."""
+    import struct
+    output = bytearray()
+    _pcas_pack_text(output, "KALKI-CAPABILITY-MANIFEST-V1")
+    _pcas_pack_text(output, manifest["module_id"])
+    _pcas_pack_text(output, manifest["version"])
+    _pcas_pack_strings(output, manifest["allowed_syscalls"])
+    _pcas_pack_strings(output, manifest["egress_hosts"])
+    output.extend(struct.pack(">i", manifest["max_memory_mb"]))
+    _pcas_pack_text(output, manifest["artifact_sha256"].lower())
+    _pcas_pack_text(output, manifest["signer_id"])
+    return bytes(output)
+
+
+def pcas_proof_payload(proof: dict[str, Any], artifact_sha256: str) -> bytes:
+    """Cross-language canonical proof bytes; matches Android DataOutputStream."""
+    output = bytearray()
+    _pcas_pack_text(output, "KALKI-PROOF-CERTIFICATE-V1")
+    _pcas_pack_text(output, proof["invariant_id"])
+    _pcas_pack_text(output, proof["trace_sha256"].lower())
+    _pcas_pack_text(output, proof["verifier_id"])
+    output.append(1 if proof["has_counterexample"] else 0)
+    _pcas_pack_text(output, artifact_sha256.lower())
+    return bytes(output)
+
+
 def pcas_verify_admission(
     manifest_json: str,
     manifest_signature_b64: str,
@@ -133,9 +176,6 @@ def pcas_verify_admission(
     if not isinstance(manifest, dict) or not isinstance(proofs, list) or not isinstance(policy, dict):
         return {"admitted": False, "reasons": ["INVALID_ADMISSION_SHAPE"]}
 
-    def canonical(value: Any) -> bytes:
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-
     def key_from_env(env_name: str, key_id: str):
         try:
             registry = json.loads(os.environ.get(env_name, "{}"))
@@ -146,11 +186,11 @@ def pcas_verify_admission(
         except (KeyError, ValueError, TypeError, json.JSONDecodeError):
             return None
 
-    def valid_signature(key, domain: bytes, payload: bytes, signed: bytes) -> bool:
+    def valid_signature(key, payload: bytes, signed: bytes) -> bool:
         if key is None or len(signed) != 64:
             return False
         try:
-            key.verify(signed, domain + payload)
+            key.verify(signed, payload)
             return True
         except (InvalidSignature, ValueError):
             return False
@@ -162,6 +202,9 @@ def pcas_verify_admission(
     }
     if set(manifest) != required_manifest:
         return {"admitted": False, "reasons": ["INVALID_MANIFEST_FIELDS"]}
+    if not all(isinstance(manifest.get(field), str) and 1 <= len(manifest[field]) <= 256
+               for field in ("module_id", "version", "signer_id")):
+        return {"admitted": False, "reasons": ["INVALID_MANIFEST_IDENTITY"]}
     artifact_digest = hashlib.sha256(artifact).hexdigest()
     if manifest.get("artifact_sha256") != artifact_digest:
         reasons.append("ARTIFACT_DIGEST_MISMATCH")
@@ -174,21 +217,21 @@ def pcas_verify_admission(
 
     syscalls = manifest.get("allowed_syscalls")
     allowed_syscalls = policy.get("allowed_syscalls")
-    if not isinstance(syscalls, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9_]{1,64}", x) for x in syscalls):
+    if not isinstance(syscalls, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9_]{1,64}", x) for x in syscalls) or len(set(syscalls)) != len(syscalls):
         reasons.append("INVALID_SYSCALLS")
     elif not isinstance(allowed_syscalls, list) or not all(isinstance(x, str) for x in allowed_syscalls) or not set(syscalls).issubset(set(allowed_syscalls)):
         reasons.append("UNAUTHORIZED_SYSCALLS")
 
     hosts = manifest.get("egress_hosts")
     allowed_hosts = policy.get("allowed_egress_hosts")
-    if not isinstance(hosts, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", x) and ".." not in x for x in hosts):
+    if not isinstance(hosts, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", x) and ".." not in x for x in hosts) or len(set(hosts)) != len(hosts):
         reasons.append("INVALID_EGRESS_HOSTS")
     elif not isinstance(allowed_hosts, list) or not all(isinstance(x, str) for x in allowed_hosts) or not set(hosts).issubset(set(allowed_hosts)):
         reasons.append("UNAUTHORIZED_EGRESS_HOSTS")
 
     signer_id = manifest.get("signer_id")
     signer_key = key_from_env("UQOS_PCAS_MANIFEST_KEYS", signer_id) if isinstance(signer_id, str) else None
-    if not valid_signature(signer_key, b"KALKI-PCAS-MANIFEST-V1\\0", canonical(manifest), signature):
+    if not valid_signature(signer_key, pcas_manifest_payload(manifest), signature):
         reasons.append("INVALID_MANIFEST_SIGNATURE")
 
     required = policy.get("required_invariants")
@@ -200,7 +243,7 @@ def pcas_verify_admission(
             reasons.append("INVALID_PROOF_FIELDS")
             continue
         invariant_id = proof["invariant_id"]
-        if not isinstance(invariant_id, str) or invariant_id in seen:
+        if not isinstance(invariant_id, str) or not invariant_id or len(invariant_id) > 128 or invariant_id in seen:
             reasons.append("DUPLICATE_OR_INVALID_PROOF_ID")
             continue
         seen.add(invariant_id)
@@ -224,7 +267,7 @@ def pcas_verify_admission(
             "has_counterexample": False,
             "artifact_sha256": manifest.get("artifact_sha256"),
         }
-        if not valid_signature(verifier_key, b"KALKI-PCAS-PROOF-V1\\0", canonical(signed_payload), proof_signature):
+        if not valid_signature(verifier_key, pcas_proof_payload(signed_payload, manifest.get("artifact_sha256")), proof_signature):
             reasons.append("INVALID_PROOF_SIGNATURE:" + invariant_id)
 
     for invariant_id in required:
