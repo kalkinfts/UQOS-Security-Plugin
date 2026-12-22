@@ -207,10 +207,10 @@ def pcas_verify_admission(
         return {"admitted": False, "reasons": ["INVALID_MANIFEST_IDENTITY"]}
     artifact_digest = hashlib.sha256(artifact).hexdigest()
     manifest_artifact_digest = manifest.get("artifact_sha256")
-    digest_valid = isinstance(manifest_artifact_digest, str) and re.fullmatch(r"[a-f0-9]{64}", manifest_artifact_digest) is not None
+    digest_valid = isinstance(manifest_artifact_digest, str) and re.fullmatch(r"[a-fA-F0-9]{64}", manifest_artifact_digest) is not None
     if not digest_valid:
         reasons.append("INVALID_ARTIFACT_DIGEST")
-    elif manifest_artifact_digest != artifact_digest:
+    elif manifest_artifact_digest.lower() != artifact_digest:
         reasons.append("ARTIFACT_DIGEST_MISMATCH")
 
     max_memory = policy.get("max_memory_mb")
@@ -263,7 +263,7 @@ def pcas_verify_admission(
             continue
         seen.add(invariant_id)
         trace_digest = proof["trace_sha256"]
-        if not isinstance(trace_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", trace_digest):
+        if not isinstance(trace_digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", trace_digest):
             reasons.append("INVALID_TRACE_DIGEST:" + invariant_id)
             continue
         if proof["has_counterexample"] is not False:
