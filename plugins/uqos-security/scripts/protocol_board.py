@@ -128,7 +128,8 @@ def _connect() -> sqlite3.Connection:
 
 
 def _append(db: sqlite3.Connection, kind: str, document_hash: str, actor_id: str,
-            issued_at: int, event_id: str, payload: dict[str, Any], signature_b64: str) -> dict[str, Any]:
+            issued_at: int, event_id: str, payload: dict[str, Any], signature_b64: str,
+            document: tuple[str, str, str, int] | None = None) -> dict[str, Any]:
     signature = _verify_signature(actor_id, payload, signature_b64)
     payload_bytes = canonical_json(payload)
     db.execute("BEGIN IMMEDIATE")
