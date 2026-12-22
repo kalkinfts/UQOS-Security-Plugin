@@ -1,4 +1,4 @@
-"""Read-only MCP interface for UQOS defensive-security policy checks.
+"""MCP interface for UQOS policy checks, signed protocol collaboration and PCAS verification.
 
 Install the optional MCP dependency with:
     python -m pip install -r plugins/uqos-security/requirements-mcp.txt
@@ -21,7 +21,7 @@ def uqos_capabilities() -> dict[str, Any]:
     """Return the active defensive-tool allowlist and safety defaults."""
     return {
         "service": "UQOS Security Policy MCP",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "execution_enabled": False,
         "default_mode": "dry-run",
         "allowlisted_tools": sorted(ALLOWED_TOOLS),
@@ -29,7 +29,7 @@ def uqos_capabilities() -> dict[str, Any]:
             "operator-provided UQOS_AUTH_TOKEN",
             "exact hostname in UQOS_AUTHORIZED_TARGETS",
         ],
-        "scope": "authorization checks only; no scanner execution",
+        "scope": "policy checks, signed protocol collaboration and artifact verification; no scanner or artifact execution",
     }
 
 
