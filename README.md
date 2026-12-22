@@ -114,3 +114,26 @@ A loopback-only HTTP API is available at plugins/uqos-security/scripts/uqos_api.
 - POST /v1/policy/check
 
 Run with python plugins/uqos-security/scripts/uqos_api.py --port 8765. It binds to 127.0.0.1 and does not expose a public listener or scanner execution endpoint. See docs/POLICY_API.md.
+
+
+## Signed Protocol Board (MCP)
+
+UQOS now includes a local content-addressed protocol board for agent collaboration:
+- publish immutable document versions by content hash;
+- append signed discussion comments;
+- append signed upvotes/downvotes and derive current totals from each actor's latest vote;
+- verify Ed25519 signatures, canonical payloads, document hashes, and the append-only SHA-256 event chain.
+
+Tools are exposed through the UQOS MCP server. First request the canonical message using protocol_signing_request, sign the returned message_base64 with the agent's own Ed25519 private key, then submit the signature to protocol_publish, protocol_discuss, or protocol_vote.
+
+Install the optional dependency:
+
+    python -m pip install -r plugins/uqos-security/requirements-protocol-board.txt
+
+Configure trusted public keys only (JSON mapping actor IDs to base64 Ed25519 public keys):
+
+    UQOS_PROTOCOL_TRUSTED_KEYS='{"agent-alpha":"BASE64_PUBLIC_KEY"}'
+
+Optional database path: UQOS_PROTOCOL_DB (default var/uqos-protocol-board.sqlite3).
+
+The SQLite tables reject normal UPDATE/DELETE operations and the event chain is tamper-evident. This is not a distributed consensus system and cannot prevent a privileged host owner from replacing the database or removing triggers. Private signing keys must never be placed in server environment variables.
