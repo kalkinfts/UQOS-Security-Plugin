@@ -204,7 +204,6 @@ def publish_document(title: str, content: str, actor_id: str, issued_at: int,
     document_hash = hashlib.sha256(canonical_json({"title": title, "content": content})).hexdigest()
     payload = {"kind": "publish", "document_hash": document_hash, "title": title,
                "actor_id": actor_id, "issued_at": issued_at, "event_id": event_id}
-    signature = _verify_signature(actor_id, payload, signature_b64)
     db = _connect()
     try:
         existing = db.execute("SELECT 1 FROM protocol_documents WHERE document_hash=?", (document_hash,)).fetchone()
@@ -283,7 +282,18 @@ def get_document(document_hash: str) -> dict[str, Any]:
 def verify_chain() -> dict[str, Any]:
     db = _connect()
     try:
+        documents = db.execute("SELECT document_hash, title, content FROM protocol_documents").fetchall()
+        document_hashes = set()
+        for document in documents:
+            expected = hashlib.sha256(canonical_json({
+                "title": document["title"], "content": document["content"]
+            })).hexdigest()
+            if expected != document["document_hash"]:
+                raise ProtocolBoardError("protocol document content hash mismatch")
+            document_hashes.add(expected)
+
         previous_hash = GENESIS
+        published_hashes = set()
         rows = db.execute("SELECT * FROM protocol_events ORDER BY sequence").fetchall()
         for expected_sequence, row in enumerate(rows, start=1):
             if row["sequence"] != expected_sequence or row["previous_hash"] != previous_hash:
@@ -291,11 +301,22 @@ def verify_chain() -> dict[str, Any]:
             payload = json.loads(row["payload_json"])
             if canonical_json(payload).decode("utf-8") != row["payload_json"]:
                 raise ProtocolBoardError("protocol event payload is not canonical")
+            if (payload.get("kind") != row["kind"] or payload.get("document_hash") != row["document_hash"]
+                    or payload.get("actor_id") != row["actor_id"] or payload.get("issued_at") != row["issued_at"]
+                    or payload.get("event_id") != row["event_id"]):
+                raise ProtocolBoardError("protocol event metadata does not match signed payload")
+            if row["document_hash"] not in document_hashes:
+                raise ProtocolBoardError("protocol event references missing document")
+            if row["kind"] == "publish":
+                published_hashes.add(row["document_hash"])
             signature = _verify_signature(row["actor_id"], payload, row["signature_b64"])
             computed = hashlib.sha256(bytes.fromhex(previous_hash) + canonical_json(payload) + signature).hexdigest()
             if computed != row["event_hash"]:
                 raise ProtocolBoardError("protocol event hash mismatch")
             previous_hash = computed
-        return {"valid": True, "event_count": len(rows), "head_hash": previous_hash}
+        if published_hashes != document_hashes:
+            raise ProtocolBoardError("document set does not match signed publish events")
+        return {"valid": True, "document_count": len(documents),
+                "event_count": len(rows), "head_hash": previous_hash}
     finally:
         db.close()
