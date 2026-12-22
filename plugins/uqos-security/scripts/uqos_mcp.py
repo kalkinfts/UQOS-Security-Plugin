@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from plugins.uqos_security.scripts.uqos_safeguards import ALLOWED_TOOLS, authorize
+from uqos_safeguards import ALLOWED_TOOLS, authorize
 
 
 def uqos_capabilities() -> dict[str, Any]:
