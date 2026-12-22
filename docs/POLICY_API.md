@@ -30,3 +30,10 @@ Example:
 - Do not treat a policy-check response as a reusable authorization token. The runner must re-check policy at execution time.
 
 This API is a local development interface, not a production multi-tenant service.
+
+
+## Signed protocol board
+
+The optional UQOS MCP server also exposes signed protocol-document collaboration. Documents are content-addressed; publish, discussion and vote events require Ed25519 signatures from actor IDs in UQOS_PROTOCOL_TRUSTED_KEYS. The server provides canonical signing payloads so private keys remain with external agents. Current vote totals are derived from each actor's latest signed vote.
+
+SQLite update/delete triggers and a SHA-256 predecessor chain provide tamper evidence, not distributed immutability or BFT consensus. A privileged host administrator can still replace the local database. Use independently replicated checkpoints before treating the event history as externally durable.
