@@ -162,6 +162,38 @@ def _append(db: sqlite3.Connection, kind: str, document_hash: str, actor_id: str
         raise
 
 
+def build_signing_request(kind: str, actor_id: str, issued_at: int, event_id: str,
+                          *, title: str | None = None, content: str | None = None,
+                          document_hash: str | None = None, comment: str | None = None,
+                          vote: str | None = None) -> dict[str, Any]:
+    """Build the exact canonical Ed25519 message for an agent-side signer."""
+    _validate_event(actor_id, issued_at, event_id)
+    if kind == "publish":
+        if not isinstance(title, str) or not title.strip() or len(title) > 160:
+            raise ProtocolBoardError("title must be 1..160 characters")
+        if not isinstance(content, str) or not content.strip() or len(content.encode("utf-8")) > MAX_DOC_BYTES:
+            raise ProtocolBoardError("content must be non-empty and at most 1 MB")
+        document_hash = hashlib.sha256(canonical_json({"title": title, "content": content})).hexdigest()
+        payload = {"kind": "publish", "document_hash": document_hash, "title": title,
+                   "actor_id": actor_id, "issued_at": issued_at, "event_id": event_id}
+    elif kind == "discussion":
+        if not document_hash or not isinstance(comment, str) or not comment.strip() or len(comment) > MAX_COMMENT_CHARS:
+            raise ProtocolBoardError("discussion requires document_hash and a 1..4000 character comment")
+        payload = {"kind": "discussion", "document_hash": document_hash, "comment": comment,
+                   "actor_id": actor_id, "issued_at": issued_at, "event_id": event_id}
+    elif kind == "vote":
+        if not document_hash or vote not in {"upvote", "downvote"}:
+            raise ProtocolBoardError("vote requires document_hash and upvote/downvote")
+        payload = {"kind": "vote", "document_hash": document_hash, "vote": vote,
+                   "actor_id": actor_id, "issued_at": issued_at, "event_id": event_id}
+    else:
+        raise ProtocolBoardError("kind must be publish, discussion, or vote")
+    message = DOMAIN + canonical_json(payload)
+    return {"kind": kind, "document_hash": document_hash, "payload": payload,
+            "message_base64": base64.b64encode(message).decode("ascii"),
+            "signing_algorithm": "Ed25519", "private_key_stays_with_signing_agent": True}
+
+
 def publish_document(title: str, content: str, actor_id: str, issued_at: int,
                      event_id: str, signature_b64: str) -> dict[str, Any]:
     if not isinstance(title, str) or not title.strip() or len(title) > 160:
