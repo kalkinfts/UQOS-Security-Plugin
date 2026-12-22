@@ -4,8 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+import sys
 
-from plugins.uqos_security.scripts.uqos_mcp import uqos_capabilities, uqos_policy_check
+SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPT_DIR))
+from uqos_mcp import uqos_capabilities, uqos_policy_check
 
 
 ROOT = Path(__file__).resolve().parents[3]
