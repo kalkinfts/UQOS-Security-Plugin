@@ -112,6 +112,10 @@ def pcas_verify_admission(
     }
     if not isinstance(manifest_json, str) or len(manifest_json.encode("utf-8")) > limits["manifest"]:
         return {"admitted": False, "reasons": ["MANIFEST_SIZE_LIMIT"]}
+    if not isinstance(artifact_b64, str) or len(artifact_b64) > 22_369_624:
+        return {"admitted": False, "reasons": ["ARTIFACT_SIZE_LIMIT"]}
+    if not isinstance(manifest_signature_b64, str) or len(manifest_signature_b64) > 256:
+        return {"admitted": False, "reasons": ["INVALID_MANIFEST_SIGNATURE"]}
     if not isinstance(proofs_json, str) or len(proofs_json.encode("utf-8")) > limits["proofs"]:
         return {"admitted": False, "reasons": ["PROOF_BUNDLE_SIZE_LIMIT"]}
     if not isinstance(policy_json, str) or len(policy_json.encode("utf-8")) > limits["policy"]:
@@ -163,21 +167,23 @@ def pcas_verify_admission(
         reasons.append("ARTIFACT_DIGEST_MISMATCH")
 
     max_memory = policy.get("max_memory_mb")
-    if not isinstance(manifest.get("max_memory_mb"), int) or not isinstance(max_memory, int) or not (0 < manifest["max_memory_mb"] <= max_memory):
+    if (not isinstance(manifest.get("max_memory_mb"), int) or isinstance(manifest.get("max_memory_mb"), bool)
+            or not isinstance(max_memory, int) or isinstance(max_memory, bool)
+            or not (0 < manifest["max_memory_mb"] <= max_memory)):
         reasons.append("MEMORY_BUDGET_VIOLATION")
 
     syscalls = manifest.get("allowed_syscalls")
     allowed_syscalls = policy.get("allowed_syscalls")
     if not isinstance(syscalls, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9_]{1,64}", x) for x in syscalls):
         reasons.append("INVALID_SYSCALLS")
-    elif not isinstance(allowed_syscalls, list) or not set(syscalls).issubset(set(allowed_syscalls)):
+    elif not isinstance(allowed_syscalls, list) or not all(isinstance(x, str) for x in allowed_syscalls) or not set(syscalls).issubset(set(allowed_syscalls)):
         reasons.append("UNAUTHORIZED_SYSCALLS")
 
     hosts = manifest.get("egress_hosts")
     allowed_hosts = policy.get("allowed_egress_hosts")
     if not isinstance(hosts, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", x) and ".." not in x for x in hosts):
         reasons.append("INVALID_EGRESS_HOSTS")
-    elif not isinstance(allowed_hosts, list) or not set(hosts).issubset(set(allowed_hosts)):
+    elif not isinstance(allowed_hosts, list) or not all(isinstance(x, str) for x in allowed_hosts) or not set(hosts).issubset(set(allowed_hosts)):
         reasons.append("UNAUTHORIZED_EGRESS_HOSTS")
 
     signer_id = manifest.get("signer_id")
