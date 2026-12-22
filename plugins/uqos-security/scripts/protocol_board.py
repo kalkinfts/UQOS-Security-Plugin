@@ -175,21 +175,13 @@ def publish_document(title: str, content: str, actor_id: str, issued_at: int,
     signature = _verify_signature(actor_id, payload, signature_b64)
     db = _connect()
     try:
-        db.execute("BEGIN IMMEDIATE")
         existing = db.execute("SELECT 1 FROM protocol_documents WHERE document_hash=?", (document_hash,)).fetchone()
         if existing:
-            db.execute("ROLLBACK")
             raise ProtocolBoardError("document already exists; publish a new version with a new content hash")
-        db.execute(
-            "INSERT INTO protocol_documents VALUES (?, ?, ?, ?, ?)",
-            (document_hash, title, content, actor_id, issued_at),
+        return _append(
+            db, "publish", document_hash, actor_id, issued_at, event_id, payload, signature_b64,
+            document=(title, content, actor_id, issued_at),
         )
-        db.execute("COMMIT")
-        return _append(db, "publish", document_hash, actor_id, issued_at, event_id, payload, signature_b64)
-    except Exception:
-        if db.in_transaction:
-            db.execute("ROLLBACK")
-        raise
     finally:
         db.close()
 
