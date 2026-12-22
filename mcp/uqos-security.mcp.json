@@ -1,0 +1,48 @@
+{
+  "schema_version": "2026-12-22",
+  "name": "uqos-security-policy",
+  "display_name": "UQOS Security Policy",
+  "version": "1.0.0",
+  "description": "Read-only MCP tools for inspecting UQOS defensive scanner capabilities and checking authorized target scope.",
+  "transport": {
+    "type": "stdio",
+    "command": "python",
+    "args": ["-m", "plugins.uqos_security.scripts.uqos_mcp"],
+    "working_directory": "repository-root"
+  },
+  "dependencies": {
+    "python": ">=3.11",
+    "optional_requirements": "plugins/uqos-security/requirements-mcp.txt"
+  },
+  "environment": {
+    "optional": ["UQOS_AUTH_TOKEN", "UQOS_AUTHORIZED_TARGETS"],
+    "secrets_must_not_be_in_manifest": true
+  },
+  "tools": [
+    {
+      "name": "uqos_capabilities",
+      "description": "Read the defensive scanner allowlist and execution safety defaults.",
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+    },
+    {
+      "name": "uqos_policy_check",
+      "description": "Check whether a named allowlisted defensive tool and target satisfy the UQOS authorization policy. Does not execute a scanner.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tool": {"type": "string", "enum": ["nmap", "httpx", "nuclei", "nikto", "amass", "subfinder"]},
+          "target": {"type": "string", "minLength": 1, "maxLength": 2048},
+          "execute_requested": {"type": "boolean", "default": false}
+        },
+        "required": ["tool", "target"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "security": {
+    "scanner_execution": false,
+    "external_writes": false,
+    "default_deny_on_policy_error": true,
+    "authorization_source": "plugins/uqos-security/scripts/uqos_safeguards.py"
+  }
+}
