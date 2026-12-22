@@ -97,3 +97,20 @@ Authorized active check:
     python -m pytest -q
 
 Use only against systems you own or are explicitly authorized to assess. No bypassing authorization, credential theft, malware deployment, evasion, or disruption.
+
+
+## UQOS MCP and local policy API
+
+- MCP manifest: mcp/uqos-security.mcp.json
+- Optional MCP server: plugins/uqos-security/scripts/uqos_mcp.py
+- Install: python -m pip install -r plugins/uqos-security/requirements-mcp.txt
+- Run: python plugins/uqos-security/scripts/uqos_mcp.py
+
+The MCP server exposes capability discovery and authorization checks only. It does not execute scanners.
+
+A loopback-only HTTP API is available at plugins/uqos-security/scripts/uqos_api.py:
+- GET /health
+- GET /v1/capabilities
+- POST /v1/policy/check
+
+Run with python plugins/uqos-security/scripts/uqos_api.py --port 8765. It binds to 127.0.0.1 and does not expose a public listener or scanner execution endpoint. See docs/POLICY_API.md.
