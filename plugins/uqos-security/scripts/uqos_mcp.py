@@ -206,13 +206,21 @@ def pcas_verify_admission(
                for field in ("module_id", "version", "signer_id")):
         return {"admitted": False, "reasons": ["INVALID_MANIFEST_IDENTITY"]}
     artifact_digest = hashlib.sha256(artifact).hexdigest()
-    if manifest.get("artifact_sha256") != artifact_digest:
+    manifest_artifact_digest = manifest.get("artifact_sha256")
+    digest_valid = isinstance(manifest_artifact_digest, str) and re.fullmatch(r"[a-f0-9]{64}", manifest_artifact_digest) is not None
+    if not digest_valid:
+        reasons.append("INVALID_ARTIFACT_DIGEST")
+    elif manifest_artifact_digest != artifact_digest:
         reasons.append("ARTIFACT_DIGEST_MISMATCH")
 
     max_memory = policy.get("max_memory_mb")
-    if (not isinstance(manifest.get("max_memory_mb"), int) or isinstance(manifest.get("max_memory_mb"), bool)
-            or not isinstance(max_memory, int) or isinstance(max_memory, bool)
-            or not (0 < manifest["max_memory_mb"] <= max_memory)):
+    memory_valid = (isinstance(manifest.get("max_memory_mb"), int)
+                    and not isinstance(manifest.get("max_memory_mb"), bool)
+                    and 0 < manifest["max_memory_mb"] <= 2_147_483_647
+                    and isinstance(max_memory, int) and not isinstance(max_memory, bool)
+                    and 0 < max_memory <= 2_147_483_647
+                    and manifest["max_memory_mb"] <= max_memory)
+    if not memory_valid:
         reasons.append("MEMORY_BUDGET_VIOLATION")
 
     syscalls = manifest.get("allowed_syscalls")
@@ -229,9 +237,16 @@ def pcas_verify_admission(
     elif not isinstance(allowed_hosts, list) or not all(isinstance(x, str) for x in allowed_hosts) or not set(hosts).issubset(set(allowed_hosts)):
         reasons.append("UNAUTHORIZED_EGRESS_HOSTS")
 
+    manifest_encoding_safe = (
+        isinstance(manifest.get("allowed_syscalls"), list)
+        and all(isinstance(x, str) for x in manifest["allowed_syscalls"])
+        and isinstance(manifest.get("egress_hosts"), list)
+        and all(isinstance(x, str) for x in manifest["egress_hosts"])
+        and memory_valid and digest_valid
+    )
     signer_id = manifest.get("signer_id")
     signer_key = key_from_env("UQOS_PCAS_MANIFEST_KEYS", signer_id) if isinstance(signer_id, str) else None
-    if not valid_signature(signer_key, pcas_manifest_payload(manifest), signature):
+    if not manifest_encoding_safe or not valid_signature(signer_key, pcas_manifest_payload(manifest), signature):
         reasons.append("INVALID_MANIFEST_SIGNATURE")
 
     required = policy.get("required_invariants")
@@ -255,7 +270,13 @@ def pcas_verify_admission(
             reasons.append("COUNTEREXAMPLE_PRESENT:" + invariant_id)
             continue
         verifier_id = proof["verifier_id"]
-        verifier_key = key_from_env("UQOS_PCAS_PROOF_KEYS", verifier_id) if isinstance(verifier_id, str) else None
+        if not isinstance(verifier_id, str) or not verifier_id or len(verifier_id) > 128:
+            reasons.append("INVALID_PROOF_VERIFIER:" + invariant_id)
+            continue
+        if not digest_valid:
+            reasons.append("INVALID_PROOF_ARTIFACT_BINDING:" + invariant_id)
+            continue
+        verifier_key = key_from_env("UQOS_PCAS_PROOF_KEYS", verifier_id)
         try:
             proof_signature = base64.b64decode(proof["signature_b64"], validate=True)
         except (ValueError, TypeError):
