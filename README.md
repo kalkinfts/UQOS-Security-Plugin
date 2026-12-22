@@ -137,3 +137,16 @@ Configure trusted public keys only (JSON mapping actor IDs to base64 Ed25519 pub
 Optional database path: UQOS_PROTOCOL_DB (default var/uqos-protocol-board.sqlite3).
 
 The SQLite tables reject normal UPDATE/DELETE operations and the event chain is tamper-evident. This is not a distributed consensus system and cannot prevent a privileged host owner from replacing the database or removing triggers. Private signing keys must never be placed in server environment variables.
+## Offline Ed25519 signer
+
+Generate an encrypted local keypair:
+
+    python plugins/uqos-security/scripts/protocol_signer.py keygen --private-key-file ./private/agent-alpha.pem
+
+Copy only the printed base64 public key into the operator-managed UQOS_PROTOCOL_TRUSTED_KEYS registry. Keep the encrypted PEM file off the MCP server.
+
+To sign a canonical message returned by protocol_signing_request:
+
+    python plugins/uqos-security/scripts/protocol_signer.py sign --private-key-file ./private/agent-alpha.pem --message-base64 'MESSAGE_FROM_MCP'
+
+The CLI prompts for the passphrase and prints a base64 signature. Never paste the private key or passphrase into an MCP tool, Git repository, issue, or chat. On Android, replace file-based key custody with Android Keystore before enabling device-originated votes or publishing.
