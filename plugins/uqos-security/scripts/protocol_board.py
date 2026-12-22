@@ -67,6 +67,8 @@ def _verify_signature(actor_id: str, payload: dict[str, Any], signature_b64: str
             raise ValueError("Ed25519 signature must be 64 bytes")
         _trusted_key(actor_id).verify(signature, DOMAIN + canonical_json(payload))
         return signature
+    except ProtocolBoardError:
+        raise
     except InvalidSignature as exc:
         raise ProtocolBoardError("invalid Ed25519 signature") from exc
     except (ValueError, TypeError) as exc:
