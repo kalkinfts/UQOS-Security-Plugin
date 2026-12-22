@@ -51,3 +51,98 @@ def test_public_active_scope_fails_closed_without_token(monkeypatch):
     monkeypatch.setenv("UQOS_AUTHORIZED_TARGETS", "example.org")
     with pytest.raises(PermissionError, match="UQOS_AUTH_TOKEN"):
         uqos_policy_check("nmap", "example.org", True)
+
+def test_pcas_admission_verifies_ed25519_manifest_and_proof(monkeypatch):
+    import base64
+    import hashlib
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from uqos_mcp import pcas_verify_admission
+
+    def b64(value: bytes) -> str:
+        return base64.b64encode(value).decode("ascii")
+
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+    manifest_private = Ed25519PrivateKey.generate()
+    proof_private = Ed25519PrivateKey.generate()
+    manifest_public = manifest_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    proof_public = proof_private.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    monkeypatch.setenv("UQOS_PCAS_MANIFEST_KEYS", json.dumps({"release": b64(manifest_public)}))
+    monkeypatch.setenv("UQOS_PCAS_PROOF_KEYS", json.dumps({"z3-ci": b64(proof_public)}))
+
+    artifact = b"pchs-artifact-v1"
+    artifact_hash = hashlib.sha256(artifact).hexdigest()
+    manifest = {
+        "module_id": "kalki.router",
+        "version": "1.0.0",
+        "allowed_syscalls": ["clock_gettime", "futex"],
+        "egress_hosts": ["mesh.internal"],
+        "max_memory_mb": 128,
+        "artifact_sha256": artifact_hash,
+        "signer_id": "release",
+    }
+    manifest_signature = manifest_private.sign(b"KALKI-PCAS-MANIFEST-V1\\0" + canonical(manifest))
+    proof_payload = {
+        "invariant_id": "idempotent_retry",
+        "trace_sha256": "a" * 64,
+        "verifier_id": "z3-ci",
+        "has_counterexample": False,
+        "artifact_sha256": artifact_hash,
+    }
+    proof_signature = proof_private.sign(b"KALKI-PCAS-PROOF-V1\\0" + canonical(proof_payload))
+    proof = {**{k: v for k, v in proof_payload.items() if k != "artifact_sha256"},
+             "signature_b64": b64(proof_signature)}
+    policy = {
+        "max_memory_mb": 256,
+        "allowed_syscalls": ["clock_gettime", "futex", "epoll_wait"],
+        "allowed_egress_hosts": ["mesh.internal"],
+        "required_invariants": ["idempotent_retry"],
+    }
+    result = pcas_verify_admission(
+        json.dumps(manifest), b64(manifest_signature), b64(artifact),
+        json.dumps([proof]), json.dumps(policy),
+    )
+    assert result["admitted"] is True
+    assert result["artifact_executed"] is False
+    assert result["reasons"] == []
+
+
+def test_pcas_admission_fails_closed_on_missing_proof_and_capability_escalation(monkeypatch):
+    import base64
+    from uqos_mcp import pcas_verify_admission
+
+    monkeypatch.setenv("UQOS_PCAS_MANIFEST_KEYS", "{}")
+    monkeypatch.setenv("UQOS_PCAS_PROOF_KEYS", "{}")
+    artifact = b"artifact"
+    manifest = {
+        "module_id": "kalki.worker", "version": "1",
+        "allowed_syscalls": ["execve"], "egress_hosts": ["evil.example"],
+        "max_memory_mb": 999, "artifact_sha256": "0" * 64, "signer_id": "unknown",
+    }
+    policy = {
+        "max_memory_mb": 64, "allowed_syscalls": ["read"],
+        "allowed_egress_hosts": ["mesh.internal"], "required_invariants": ["bounded_queue"],
+    }
+    result = pcas_verify_admission(
+        json.dumps(manifest), base64.b64encode(b"bad").decode(),
+        base64.b64encode(artifact).decode(), "[]", json.dumps(policy),
+    )
+    assert result["admitted"] is False
+    assert "ARTIFACT_DIGEST_MISMATCH" in result["reasons"]
+    assert "MEMORY_BUDGET_VIOLATION" in result["reasons"]
+    assert "UNAUTHORIZED_SYSCALLS" in result["reasons"]
+    assert "UNAUTHORIZED_EGRESS_HOSTS" in result["reasons"]
+    assert "MISSING_PROOF:bounded_queue" in result["reasons"]
+
+
+def test_mcp_manifest_registers_pcas_admission_tool():
+    manifest = json.loads((ROOT / "mcp" / "uqos-security.mcp.json").read_text())
+    tool = next(item for item in manifest["tools"] if item["name"] == "pcas_verify_admission")
+    assert tool["input_schema"]["additionalProperties"] is False
+    assert manifest["security"]["scanner_execution"] is False
