@@ -134,6 +134,12 @@ def _append(db: sqlite3.Connection, kind: str, document_hash: str, actor_id: str
     payload_bytes = canonical_json(payload)
     db.execute("BEGIN IMMEDIATE")
     try:
+        if document is not None:
+            title, content, created_by, created_at = document
+            db.execute(
+                "INSERT INTO protocol_documents VALUES (?, ?, ?, ?, ?)",
+                (document_hash, title, content, created_by, created_at),
+            )
         previous = db.execute(
             "SELECT event_hash FROM protocol_events ORDER BY sequence DESC LIMIT 1"
         ).fetchone()
