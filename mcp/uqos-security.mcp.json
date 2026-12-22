@@ -7,7 +7,9 @@
   "transport": {
     "type": "stdio",
     "command": "python",
-    "args": ["-m", "plugins.uqos_security.scripts.uqos_mcp"],
+    "args": [
+      "plugins/uqos-security/scripts/uqos_mcp.py"
+    ],
     "working_directory": "repository-root"
   },
   "dependencies": {
@@ -15,14 +17,21 @@
     "optional_requirements": "plugins/uqos-security/requirements-mcp.txt"
   },
   "environment": {
-    "optional": ["UQOS_AUTH_TOKEN", "UQOS_AUTHORIZED_TARGETS"],
+    "optional": [
+      "UQOS_AUTH_TOKEN",
+      "UQOS_AUTHORIZED_TARGETS"
+    ],
     "secrets_must_not_be_in_manifest": true
   },
   "tools": [
     {
       "name": "uqos_capabilities",
       "description": "Read the defensive scanner allowlist and execution safety defaults.",
-      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     },
     {
       "name": "uqos_policy_check",
@@ -30,11 +39,31 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "tool": {"type": "string", "enum": ["nmap", "httpx", "nuclei", "nikto", "amass", "subfinder"]},
-          "target": {"type": "string", "minLength": 1, "maxLength": 2048},
-          "execute_requested": {"type": "boolean", "default": false}
+          "tool": {
+            "type": "string",
+            "enum": [
+              "nmap",
+              "httpx",
+              "nuclei",
+              "nikto",
+              "amass",
+              "subfinder"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "execute_requested": {
+            "type": "boolean",
+            "default": false
+          }
         },
-        "required": ["tool", "target"],
+        "required": [
+          "tool",
+          "target"
+        ],
         "additionalProperties": false
       }
     }
