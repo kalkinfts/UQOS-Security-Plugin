@@ -33,3 +33,10 @@ APEX currently provides bounded reference primitives for signed peer hello/repla
 5. CI green plus security review before production enablement.
 
 This file defines repository ownership and integration requirements; it does not claim the responsibilities above are already implemented.
+
+
+## PCEK / hyperbolic mesh integration update (2026-12-22)
+
+Security policy proposals must be normalized into a typed, reviewable invariant AST before Z3. Only UNSAT of the negated bounded postcondition is admissible; this does not prove program semantics or authorize kernel changes by itself. Signer policy, expiry, operator approval and a separate fixed eBPF/BPF-LSM rollout gate remain mandatory.
+
+Shared APEX reference status: [PCEK and Hyperbolic Mesh Engineering](https://github.com/kalkinfts/KALKI-APEX-NEUROSYMBOLIC-ENGINE/blob/pchs/proof-carrying-hot-swap-v0/digital-megaknowledge/docs/PCEK_HYPERBOLIC_MESH_ENGINEERING.md). Exact-head CI for APEX PR #30 is pending/in progress at this sync; these contracts do not assert that the adapters are connected or production-ready.
