@@ -146,3 +146,41 @@ def test_mcp_manifest_registers_pcas_admission_tool():
     tool = next(item for item in manifest["tools"] if item["name"] == "pcas_verify_admission")
     assert tool["input_schema"]["additionalProperties"] is False
     assert manifest["security"]["scanner_execution"] is False
+
+def test_pcas_canonical_payload_matches_cross_language_golden_vectors():
+    from uqos_mcp import pcas_manifest_payload, pcas_proof_payload
+
+    manifest = {
+        "module_id": "kalki.router",
+        "version": "1.0.0",
+        "allowed_syscalls": ["futex", "clock_gettime"],
+        "egress_hosts": ["mesh.internal"],
+        "max_memory_mb": 128,
+        "artifact_sha256": "ab" * 32,
+        "signer_id": "release",
+    }
+    expected_manifest = (
+        "0000001c4b414c4b492d4341504142494c4954592d4d414e49464553542d5631"
+        "0000000c6b616c6b692e726f7574657200000005312e302e30000000020000000d"
+        "636c6f636b5f67657474696d65000000056675746578000000010000000d6d657368"
+        "2e696e7465726e616c000000800000004061626162616261626162616261626162"
+        "616261626162616261626162616261626162616261626162616261626162616261"
+        "6261626162616261626162616261626162616261620000000772656c65617365"
+    )
+    assert pcas_manifest_payload(manifest).hex() == expected_manifest
+
+    proof = {
+        "invariant_id": "idempotent_retry",
+        "trace_sha256": "aa" * 32,
+        "verifier_id": "z3-ci",
+        "has_counterexample": False,
+    }
+    expected_proof = (
+        "0000001a4b414c4b492d50524f4f462d43455254494649434154452d5631"
+        "000000106964656d706f74656e745f726574727900000040616161616161616161"
+        "616161616161616161616161616161616161616161616161616161616161616161"
+        "616161616161616161616161616161616161000000057a332d636900000000"
+        "406162616261626162616261626162616261626162616261626162616261626162"
+        "616261626162616261626162616261626162616261626162616261626162"
+    )
+    assert pcas_proof_payload(proof, "ab" * 32).hex() == expected_proof
