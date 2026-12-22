@@ -29,7 +29,7 @@ def test_mcp_manifest_matches_read_only_server_contract():
 def test_capabilities_explicitly_disable_scanner_execution():
     result = uqos_capabilities()
     assert result["execution_enabled"] is False
-    assert result["scope"] == "authorization checks only; no scanner execution"
+    assert result["scope"] == "policy checks, signed protocol collaboration and artifact verification; no scanner or artifact execution"
 
 
 def test_policy_check_never_launches_scanner(monkeypatch):
