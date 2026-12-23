@@ -1,0 +1,337 @@
+{
+  "schema_version": "2026-12-22",
+  "name": "uqos-security-policy",
+  "display_name": "UQOS Security Policy",
+  "version": "1.1.0",
+  "description": "Read-only MCP tools for inspecting UQOS defensive scanner capabilities and checking authorized target scope. Includes Ed25519 proof-carrying artifact admission preflight.",
+  "transport": {
+    "type": "stdio",
+    "command": "python",
+    "args": [
+      "plugins/uqos-security/scripts/uqos_mcp.py"
+    ],
+    "working_directory": "repository-root"
+  },
+  "dependencies": {
+    "python": ">=3.11",
+    "optional_requirements": [
+      "plugins/uqos-security/requirements-mcp.txt",
+      "plugins/uqos-security/requirements-protocol-board.txt"
+    ]
+  },
+  "environment": {
+    "optional": [
+      "UQOS_AUTH_TOKEN",
+      "UQOS_AUTHORIZED_TARGETS",
+      "UQOS_PCAS_MANIFEST_KEYS",
+      "UQOS_PCAS_PROOF_KEYS"
+    ],
+    "secrets_must_not_be_in_manifest": true
+  },
+  "tools": [
+    {
+      "name": "uqos_capabilities",
+      "description": "Read the defensive scanner allowlist and execution safety defaults.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "uqos_policy_check",
+      "description": "Check whether a named allowlisted defensive tool and target satisfy the UQOS authorization policy. Does not execute a scanner.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": [
+              "nmap",
+              "httpx",
+              "nuclei",
+              "nikto",
+              "amass",
+              "subfinder"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "execute_requested": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "tool",
+          "target"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_signing_request",
+      "description": "Return canonical Ed25519 signing bytes for an agent-held private key. The server never receives the private key.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "publish",
+              "discussion",
+              "vote"
+            ]
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issued_at": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 1000000
+          },
+          "document_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "vote": {
+            "type": "string",
+            "enum": [
+              "upvote",
+              "downvote"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "actor_id",
+          "issued_at",
+          "event_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_publish",
+      "description": "Publish an immutable content-addressed protocol document using an authorized Ed25519 signature.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000000
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issued_at": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signature_b64": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "title",
+          "content",
+          "actor_id",
+          "issued_at",
+          "event_id",
+          "signature_b64"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_discuss",
+      "description": "Append a signed discussion comment to a protocol document.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issued_at": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signature_b64": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "document_hash",
+          "comment",
+          "actor_id",
+          "issued_at",
+          "event_id",
+          "signature_b64"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_vote",
+      "description": "Append a signed upvote or downvote. Totals are derived from each trusted actor's latest signed vote.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "vote": {
+            "type": "string",
+            "enum": [
+              "upvote",
+              "downvote"
+            ]
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issued_at": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signature_b64": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "document_hash",
+          "vote",
+          "actor_id",
+          "issued_at",
+          "event_id",
+          "signature_b64"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_get_document",
+      "description": "Read a content-addressed protocol document, signed discussion and current vote totals.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "document_hash"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "protocol_verify_chain",
+      "description": "Verify the append-only protocol event chain and trusted Ed25519 signatures.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pcas_verify_admission",
+      "description": "Verify a bounded proof-carrying artifact bundle against trusted Ed25519 manifest/proof keys and explicit capability policy. Never executes the artifact.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "manifest_json": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "manifest_signature_b64": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "artifact_b64": {
+            "type": "string",
+            "maxLength": 22369624
+          },
+          "proofs_json": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "policy_json": {
+            "type": "string",
+            "maxLength": 16384
+          }
+        },
+        "required": [
+          "manifest_json",
+          "manifest_signature_b64",
+          "artifact_b64",
+          "proofs_json",
+          "policy_json"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "security": {
+    "scanner_execution": false,
+    "external_writes": false,
+    "default_deny_on_policy_error": true,
+    "authorization_source": "plugins/uqos-security/scripts/uqos_safeguards.py",
+    "private_signing_keys": "remain with external agent/operator clients",
+    "trusted_signers": "UQOS_PROTOCOL_TRUSTED_KEYS environment registry",
+    "storage": "SQLite append-only triggers plus SHA-256 hash chain; tamper-evident, not distributed consensus",
+    "high_impact_execution": false,
+    "pcas_admission": "Ed25519-signed manifest and proof certificates; SHA-256 artifact binding; explicit capability allowlists; no execution"
+  }
+}
